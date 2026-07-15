@@ -1,0 +1,47 @@
+{
+  "project": "lz-prod-01",
+  "region": "europe-west2",
+  "deploying_service_account": {
+    "email": "terraform-deployer@lz-prod-01.iam.gserviceaccount.com",
+    "granted_roles": [
+      "roles/container.admin",
+      "roles/storage.admin",
+      "roles/iam.serviceAccountUser"
+    ]
+  },
+  "org_policies": {
+    "disallow_project_level_owner": true,
+    "allowed_member_domains": ["lloyds.example"],
+    "privileged_roles_require_time_bound": true,
+    "privileged_roles": [
+      "roles/owner",
+      "roles/editor",
+      "roles/resourcemanager.projectIamAdmin",
+      "roles/iam.securityAdmin"
+    ]
+  },
+  "quotas": {
+    "compute.googleapis.com/networks": { "limit": 5, "usage": 5, "scope": "global" },
+    "compute.googleapis.com/subnetworks": { "limit": 100, "usage": 40, "scope": "europe-west2" }
+  },
+  "role_permission_index": {
+    "roles/container.admin": [
+      "container.*",
+      "compute.instanceGroups.*"
+    ],
+    "roles/storage.admin": [
+      "storage.*"
+    ],
+    "roles/iam.serviceAccountUser": [
+      "iam.serviceAccounts.actAs"
+    ],
+    "_note": "compute.networks.create and compute.subnetworks.create are NOT covered by any role granted to the deploying service account."
+  },
+  "permission_requirements": {
+    "google_compute_network": ["compute.networks.create"],
+    "google_compute_subnetwork": ["compute.subnetworks.create"],
+    "google_container_cluster": ["container.clusters.create"],
+    "google_storage_bucket": ["storage.buckets.create"],
+    "google_project_iam_member": ["resourcemanager.projects.setIamPolicy"]
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://preflight.dev/schema/findings.json",
+  "title": "PreFlight Analysis Report",
+  "description": "Structured output contract for the GPT-5.6 infrastructure preflight reviewer. The model MUST return an object matching this schema and nothing else.",
+  "type": "object",
+  "required": ["analysis_id", "generated_at", "verdict", "summary", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "analysis_id": {
+      "type": "string",
+      "description": "Unique id for this analysis run (uuid or short hash)."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "warn", "blocked"],
+      "description": "blocked if any finding has severity 'blocker'; warn if any 'high'/'medium'; pass otherwise."
+    },
+    "summary": {
+      "type": "object",
+      "required": ["counts", "headline"],
+      "additionalProperties": false,
+      "properties": {
+        "headline": {
+          "type": "string",
+          "description": "One-sentence plain-English summary a reviewer sees first."
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "blocker": { "type": "integer", "minimum": 0 },
+            "high": { "type": "integer", "minimum": 0 },
+            "medium": { "type": "integer", "minimum": 0 },
+            "low": { "type": "integer", "minimum": 0 },
+            "info": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["blocker", "high", "medium", "low", "info"]
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/finding" }
+    },
+    "remediation": {
+      "type": "object",
+      "description": "Populated only on a re-analysis run after fixes were applied.",
+      "additionalProperties": false,
+      "properties": {
+        "applied_fix_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "reanalysis_verdict": {
+          "type": "string",
+          "enum": ["pass", "warn", "blocked"]
+        },
+        "resolved_finding_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "still_open_finding_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "finding": {
+      "type": "object",
+      "required": [
+        "id", "title", "severity", "category", "resource_address",
+        "explanation", "evidence", "confidence", "verified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable id, e.g. 'PF-001'."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short imperative summary, e.g. 'Deploying SA lacks subnet-create permission'."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["blocker", "high", "medium", "low", "info"],
+          "description": "blocker = apply will fail or a critical policy is breached."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "apply_failure",
+            "iam_policy",
+            "quota",
+            "security",
+            "best_practice"
+          ]
+        },
+        "resource_address": {
+          "type": "string",
+          "description": "Terraform address, e.g. 'google_compute_subnetwork.app'. Use 'n/a' if not resource-specific."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Plain-English explanation a developer can act on. No jargon dumps."
+        },
+        "predicted_apply_error": {
+          "type": ["string", "null"],
+          "description": "For apply_failure/quota findings, the concrete error apply would raise, e.g. a 403 permission error. null otherwise."
+        },
+        "evidence": {
+          "type": "object",
+          "description": "Where in the inputs this finding is grounded. At least one field must be non-null.",
+          "additionalProperties": false,
+          "properties": {
+            "plan_ref": {
+              "type": ["string", "null"],
+              "description": "Reference into the plan JSON, e.g. resource_changes index or address."
+            },
+            "config_ref": {
+              "type": ["string", "null"],
+              "description": "File + resource block in the .tf config."
+            },
+            "context_ref": {
+              "type": ["string", "null"],
+              "description": "Key in the environment context that grounds this, e.g. 'org_policies.disallow_project_level_owner'."
+            }
+          }
+        },
+        "suggested_fix": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "description": { "type": "string" },
+            "diff": {
+              "type": "string",
+              "description": "Unified-diff-style patch to the .tf that resolves the finding."
+            }
+          },
+          "required": ["description"]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Model's calibrated confidence this is a real, correctly-diagnosed issue."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Set true only after the self-critique pass confirms the finding is grounded in the inputs."
+        }
+      }
+    }
+  }
+}

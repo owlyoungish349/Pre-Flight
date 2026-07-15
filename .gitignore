@@ -1,0 +1,48 @@
+# --- Secrets (NEVER commit these) -------------------------------------------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+credentials.json
+service-account*.json
+*service_account*.json
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version
+
+# --- Caching / tooling ------------------------------------------------------
+.preflight_cache/          # local GPT-5.6 response cache (keep out of git)
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Node (web/ demo UI) ----------------------------------------------------
+node_modules/
+web/dist/
+web/build/
+web/.next/
+
+# --- Terraform (if you ever generate real state locally) --------------------
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,75 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "resource_changes": [
+    {
+      "address": "google_compute_network.core",
+      "type": "google_compute_network",
+      "name": "core",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "lz-core-vpc",
+          "auto_create_subnetworks": false
+        }
+      }
+    },
+    {
+      "address": "google_compute_subnetwork.app",
+      "type": "google_compute_subnetwork",
+      "name": "app",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "lz-app-subnet",
+          "ip_cidr_range": "10.24.0.0/20",
+          "region": "europe-west2"
+        }
+      }
+    },
+    {
+      "address": "google_container_cluster.app",
+      "type": "google_container_cluster",
+      "name": "app",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "lz-app-gke",
+          "location": "europe-west2",
+          "initial_node_count": 3
+        }
+      }
+    },
+    {
+      "address": "google_storage_bucket.artifacts",
+      "type": "google_storage_bucket",
+      "name": "artifacts",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "name": "lz-prod-01-artifacts",
+          "location": "EUROPE-WEST2",
+          "uniform_bucket_level_access": true
+        }
+      }
+    },
+    {
+      "address": "google_project_iam_member.platform_admins",
+      "type": "google_project_iam_member",
+      "name": "platform_admins",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "project": "lz-prod-01",
+          "role": "roles/owner",
+          "member": "group:platform-eng@lloyds.example"
+        }
+      }
+    }
+  ]
+}
