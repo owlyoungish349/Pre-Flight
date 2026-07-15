@@ -53,6 +53,19 @@ Reanalysis verdict: BLOCKED
 Original Terraform files were not modified.
 ```
 
+### Web demo
+
+The judge-facing UI runs the same engine against the fixed synthetic scenario. It exposes
+only that scenario and only the verified PF-003 remediation, so a public visitor cannot
+upload arbitrary inputs or choose arbitrary prompts.
+
+```bash
+python -m uvicorn preflight.webapp:app --host 127.0.0.1 --port 8000
+```
+
+Open <http://127.0.0.1:8000>, run the analysis, expand the findings, then select
+**Apply + re-verify PF-003** to show the remediation loop.
+
 ---
 
 ## Setup
@@ -87,6 +100,31 @@ Copy-Item .env.example .env
   `PREFLIGHT_RUN_LIVE_TESTS=1 python -m pytest -m live` after configuring the API key.
 - Live demo: <!-- TODO: URL --> · Video: <!-- TODO: YouTube link -->
 - <!-- If private repo: note that testing@devpost.com and build-week-event@openai.com have access. -->
+
+---
+
+## Deploy the public demo on DigitalOcean
+
+The repository includes `.do/app.yaml` for a one-container App Platform deployment. The
+smallest shared plan is enough for the synthetic demo; no database or persistent disk is
+required.
+
+[![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/owlyoungish349/Pre-Flight/tree/main)
+
+1. Push the latest commit to the public GitHub repository.
+2. Select **Deploy to DO** above. The one-click flow reads `.do/deploy.template.yaml`.
+3. Enter `OPENAI_API_KEY` when prompted and keep it marked as a secret. Never copy
+   `.env` into the service or commit the key.
+4. Confirm the `lon` region, one `web` service, and the smallest 512 MiB shared instance.
+5. Create the app, wait for `/health` to pass, and open the generated
+   `ondigitalocean.app` URL.
+6. Run the demo once before sharing it, then add the URL and the under-three-minute video
+   link to this README and the submission form.
+
+The service uses one worker plus a process lock to serialize model runs. Identical runs
+use the local content-hash response cache, but App Platform's filesystem is ephemeral, so
+the first run after a rebuild can make fresh model calls. Keep an eye on OpenAI usage and
+remove or disable the app after judging.
 
 ---
 
@@ -146,6 +184,7 @@ prompts/    GPT-5.6 system prompt (analyse / critique / remediate modes)
 sample/     synthetic hero scenario + EXPECTED.md test oracle
 preflight/  the engine, CLI, OpenAI client, models, loaders, and safe patcher
 web/        thin demo UI
+.do/        DigitalOcean App Platform deployment spec
 docs/       build brief and expected-findings notes
 ```
 

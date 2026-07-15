@@ -1,0 +1,43 @@
+name: preflight-demo
+region: lon
+
+ingress:
+  rules:
+    - component:
+        name: web
+      match:
+        path:
+          prefix: /
+
+services:
+  - name: web
+    github:
+      repo: owlyoungish349/Pre-Flight
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: python
+    build_command: pip install .
+    run_command: python -m uvicorn preflight.webapp:app --host 0.0.0.0 --port $PORT --workers 1
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 10
+      period_seconds: 30
+      timeout_seconds: 5
+      failure_threshold: 3
+    envs:
+      - key: PREFLIGHT_MODEL
+        value: gpt-5.6-terra
+        scope: RUN_TIME
+        type: GENERAL
+      - key: PREFLIGHT_REASONING_EFFORT
+        value: medium
+        scope: RUN_TIME
+        type: GENERAL
+      - key: PREFLIGHT_CACHE_DIR
+        value: /tmp/preflight-cache/responses
+        scope: RUN_TIME
+        type: GENERAL
