@@ -8,7 +8,7 @@ the schema (grounded evidence, accurate counts, and a consistent verdict).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,6 +17,7 @@ Category = Literal[
     "apply_failure", "iam_policy", "quota", "security", "best_practice"
 ]
 Verdict = Literal["pass", "warn", "blocked"]
+FindingId = Annotated[str, Field(pattern=r"^PF-[0-9]{3}$")]
 
 
 class ContractModel(BaseModel):
@@ -43,7 +44,7 @@ class SuggestedFix(ContractModel):
 
 
 class Finding(ContractModel):
-    id: str
+    id: FindingId
     title: str
     severity: Severity
     category: Category
@@ -77,10 +78,10 @@ class ReportSummary(ContractModel):
 
 
 class Remediation(ContractModel):
-    applied_fix_ids: list[str] = Field(default_factory=list)
+    applied_fix_ids: list[FindingId] = Field(default_factory=list)
     reanalysis_verdict: Verdict | None = None
-    resolved_finding_ids: list[str] = Field(default_factory=list)
-    still_open_finding_ids: list[str] = Field(default_factory=list)
+    resolved_finding_ids: list[FindingId] = Field(default_factory=list)
+    still_open_finding_ids: list[FindingId] = Field(default_factory=list)
 
 
 class AnalysisReport(ContractModel):

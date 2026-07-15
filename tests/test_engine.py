@@ -181,6 +181,11 @@ def test_hero_scenario_yields_the_three_expected_findings() -> None:
 
 
 def test_models_reject_ungrounded_or_inconsistent_reports() -> None:
+    bad_id = report_data(verified=True)
+    bad_id["findings"][0]["id"] = "F-001"
+    with pytest.raises(ValidationError, match="String should match pattern"):
+        AnalysisReport.model_validate(bad_id)
+
     bad_evidence = report_data(verified=True)
     bad_evidence["findings"][0]["evidence"] = {
         "plan_ref": None,

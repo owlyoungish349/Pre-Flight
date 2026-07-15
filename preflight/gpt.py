@@ -195,8 +195,9 @@ class OpenAIReviewer:
             return (
                 "MODE: ANALYSE\n"
                 "Return the full report. Consolidate related missing permissions that "
-                "share one root cause and fix into a single finding. Set every finding's "
-                "verified field to false."
+                "share one root cause and fix into a single finding. Assign finding IDs "
+                "sequentially as PF-001, PF-002, and so on; the PF- prefix is mandatory. "
+                "Set every finding's verified field to false."
             )
 
         assert prior_report is not None

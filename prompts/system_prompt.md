@@ -53,6 +53,8 @@ permissions, policies, or quotas that are not stated there.
 
 ## For every finding
 
+- Assign stable finding IDs sequentially as `PF-001`, `PF-002`, and so on. The
+  `PF-` prefix is mandatory; never shorten it to `F-` or use another prefix.
 - Ground it via the `evidence` object (at least one of `plan_ref`, `config_ref`,
   `context_ref` must be set).
 - Write the `explanation` in plain English a developer can act on immediately.

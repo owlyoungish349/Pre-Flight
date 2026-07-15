@@ -54,7 +54,7 @@
       "properties": {
         "applied_fix_ids": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": { "type": "string", "pattern": "^PF-[0-9]{3}$" }
         },
         "reanalysis_verdict": {
           "type": "string",
@@ -62,11 +62,11 @@
         },
         "resolved_finding_ids": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": { "type": "string", "pattern": "^PF-[0-9]{3}$" }
         },
         "still_open_finding_ids": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": { "type": "string", "pattern": "^PF-[0-9]{3}$" }
         }
       }
     }
@@ -82,6 +82,7 @@
       "properties": {
         "id": {
           "type": "string",
+          "pattern": "^PF-[0-9]{3}$",
           "description": "Stable id, e.g. 'PF-001'."
         },
         "title": {
