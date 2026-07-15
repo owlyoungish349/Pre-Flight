@@ -1,6 +1,6 @@
 spec:
   name: preflight-demo
-  region: lon
+  region: fra
 
   ingress:
     rules:

@@ -195,8 +195,9 @@ class OpenAIReviewer:
             return (
                 "MODE: ANALYSE\n"
                 "Return the full report. Consolidate related missing permissions that "
-                "share one root cause and fix into a single finding. Assign finding IDs "
-                "sequentially as PF-001, PF-002, and so on; the PF- prefix is mandatory. "
+                "share one root cause and fix into a single finding. Order categories as "
+                "apply_failure, quota, iam_policy, security, then best_practice and assign "
+                "PF-001, PF-002, and so on in that order. The PF- prefix is mandatory. "
                 "Set every finding's verified field to false."
             )
 

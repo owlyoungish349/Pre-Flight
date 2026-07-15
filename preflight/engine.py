@@ -7,7 +7,7 @@ from pathlib import Path
 
 from preflight.gpt import Reviewer
 from preflight.loaders import AnalysisInputs, load_inputs
-from preflight.models import AnalysisReport
+from preflight.models import AnalysisReport, Finding, FindingCounts, Verdict
 from preflight.remediation import PatchError, apply_unified_diff
 
 
@@ -26,16 +26,104 @@ class RemediationRun:
     patched_config: dict[str, str]
 
 
+_CATEGORY_ORDER = {
+    "apply_failure": 0,
+    "quota": 1,
+    "iam_policy": 2,
+    "security": 3,
+    "best_practice": 4,
+}
+
+
+def _policy_severity(finding: Finding) -> str:
+    """Apply PreFlight's product severity policy to model classifications."""
+
+    if finding.category in {"apply_failure", "quota"}:
+        return "blocker"
+    if finding.category == "iam_policy":
+        return "high"
+    return finding.severity
+
+
+def _count_headline(findings: list[Finding], counts: FindingCounts) -> str:
+    labels = [
+        f"{value} {name}"
+        for name, value in counts.model_dump().items()
+        if value
+    ]
+    detail = ", ".join(labels[:-1])
+    if len(labels) > 1:
+        detail += f" and {labels[-1]}"
+    elif labels:
+        detail = labels[0]
+    else:
+        return "No actionable findings were found."
+    verified = " verified" if all(finding.verified for finding in findings) else ""
+    return f"{len(findings)}{verified} findings: {detail}."
+
+
+def _normalise_report(
+    report: AnalysisReport,
+    *,
+    assign_ids: bool = False,
+) -> AnalysisReport:
+    """Own stable IDs and severity policy outside the probabilistic model."""
+
+    findings = list(report.findings)
+    if assign_ids:
+        findings.sort(
+            key=lambda finding: (
+                _CATEGORY_ORDER[finding.category],
+                finding.resource_address,
+                finding.title,
+            )
+        )
+    else:
+        findings.sort(key=lambda finding: finding.id)
+
+    normalised: list[Finding] = []
+    for index, finding in enumerate(findings, start=1):
+        updates = {"severity": _policy_severity(finding)}
+        if assign_ids:
+            updates["id"] = f"PF-{index:03d}"
+        normalised.append(finding.model_copy(update=updates))
+
+    counts = FindingCounts.from_findings(normalised)
+    if counts.blocker:
+        verdict: Verdict = "blocked"
+    elif counts.high or counts.medium:
+        verdict = "warn"
+    else:
+        verdict = "pass"
+
+    data = report.model_dump(mode="python")
+    data["findings"] = [finding.model_dump(mode="python") for finding in normalised]
+    data["verdict"] = verdict
+    data["summary"]["counts"] = counts.model_dump()
+    verification_changed = all(finding.verified for finding in normalised) != (
+        "verified" in report.summary.headline.lower()
+    )
+    if report.summary.counts != counts or verification_changed:
+        data["summary"]["headline"] = _count_headline(normalised, counts)
+    if report.remediation is not None:
+        data["remediation"]["reanalysis_verdict"] = verdict
+    return AnalysisReport.model_validate(data)
+
+
 class AnalysisEngine:
     def __init__(self, reviewer: Reviewer) -> None:
         self.reviewer = reviewer
 
     def check(self, inputs: AnalysisInputs) -> AnalysisReport:
-        analysed = self.reviewer.review("ANALYSE", inputs)
+        analysed = _normalise_report(
+            self.reviewer.review("ANALYSE", inputs), assign_ids=True
+        )
         if any(finding.verified for finding in analysed.findings):
             raise ReviewPhaseError("ANALYSE returned a prematurely verified finding")
 
-        critiqued = self.reviewer.review("CRITIQUE", inputs, analysed)
+        critiqued = _normalise_report(
+            self.reviewer.review("CRITIQUE", inputs, analysed)
+        )
         if any(not finding.verified for finding in critiqued.findings):
             raise ReviewPhaseError("CRITIQUE returned an unverified surviving finding")
         return critiqued
@@ -72,12 +160,14 @@ class AnalysisEngine:
         except PatchError as exc:
             raise RemediationError(f"could not apply {finding_id}: {exc}") from exc
 
-        reanalysis = self.reviewer.review(
-            "REMEDIATE",
-            inputs,
-            verified_report,
-            patched_config=patched_config,
-            applied_fix_ids=(finding_id,),
+        reanalysis = _normalise_report(
+            self.reviewer.review(
+                "REMEDIATE",
+                inputs,
+                verified_report,
+                patched_config=patched_config,
+                applied_fix_ids=(finding_id,),
+            )
         )
         remediation = reanalysis.remediation
         if remediation is None:

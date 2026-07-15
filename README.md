@@ -98,7 +98,7 @@ Copy-Item .env.example .env
   regression suite with `python -m pytest`.
 - Run the paid live Terra regression with
   `PREFLIGHT_RUN_LIVE_TESTS=1 python -m pytest -m live` after configuring the API key.
-- Live demo: <!-- TODO: URL --> · Video: <!-- TODO: YouTube link -->
+- Live demo: https://preflight-demo-2-zl9p9.ondigitalocean.app/ · Video: <!-- TODO: YouTube link -->
 - <!-- If private repo: note that testing@devpost.com and build-week-event@openai.com have access. -->
 
 ---
@@ -115,7 +115,7 @@ required.
 2. Select **Deploy to DO** above. The one-click flow reads `.do/deploy.template.yaml`.
 3. Enter `OPENAI_API_KEY` when prompted and keep it marked as a secret. Never copy
    `.env` into the service or commit the key.
-4. Confirm the `lon` region, one `web` service, and the smallest 512 MiB shared instance.
+4. Confirm the `fra` region, one `web` service, and the smallest 512 MiB shared instance.
 5. Create the app, wait for `/health` to pass, and open the generated
    `ondigitalocean.app` URL.
 6. Run the demo once before sharing it, then add the URL and the under-three-minute video

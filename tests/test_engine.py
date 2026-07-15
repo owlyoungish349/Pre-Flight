@@ -180,6 +180,63 @@ def test_hero_scenario_yields_the_three_expected_findings() -> None:
     assert not any("member domain" in f.title.lower() for f in report.findings)
 
 
+def test_engine_canonicalises_model_order_ids_and_policy_severity() -> None:
+    class DriftingReviewer(FakeReviewer):
+        def review(
+            self,
+            mode,
+            inputs,
+            prior_report=None,
+            *,
+            patched_config=None,
+            applied_fix_ids=(),
+        ):
+            if mode == "ANALYSE":
+                data = report_data(verified=False)
+                data["findings"][0], data["findings"][1] = (
+                    data["findings"][1],
+                    data["findings"][0],
+                )
+                data["findings"][0]["id"] = "PF-001"
+                data["findings"][1]["id"] = "PF-002"
+                data["findings"][2]["severity"] = "blocker"
+                data["summary"]["counts"] = {
+                    "blocker": 3,
+                    "high": 0,
+                    "medium": 0,
+                    "low": 0,
+                    "info": 0,
+                }
+                return AnalysisReport.model_validate(data)
+
+            assert prior_report is not None
+            assert [finding.category for finding in prior_report.findings] == [
+                "apply_failure",
+                "quota",
+                "iam_policy",
+            ]
+            data = prior_report.model_dump(mode="python")
+            for finding in data["findings"]:
+                finding["verified"] = True
+            return AnalysisReport.model_validate(data)
+
+    inputs = load_inputs(SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json")
+    report = AnalysisEngine(DriftingReviewer()).check(inputs)
+
+    actual = [
+        (finding.id, finding.severity, finding.category)
+        for finding in report.findings
+    ]
+    assert actual == [
+        ("PF-001", "blocker", "apply_failure"),
+        ("PF-002", "blocker", "quota"),
+        ("PF-003", "high", "iam_policy"),
+    ]
+    assert report.summary.counts.blocker == 2
+    assert report.summary.counts.high == 1
+    assert report.summary.headline == "3 verified findings: 2 blocker and 1 high."
+
+
 def test_models_reject_ungrounded_or_inconsistent_reports() -> None:
     bad_id = report_data(verified=True)
     bad_id["findings"][0]["id"] = "F-001"
