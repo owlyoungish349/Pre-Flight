@@ -176,6 +176,28 @@ function renderRemediation(payload) {
   $("#remediation").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+
+async function requestDemo(remediate) {
+  const response = await fetch("/api/demo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ remediate, finding_id: "PF-003" }),
+  });
+  let job = await response.json();
+  if (!response.ok) throw new Error(job.detail || "The analysis request failed.");
+
+  while (job.status === "queued" || job.status === "running") {
+    await wait(1500);
+    const poll = await fetch(`/api/demo/jobs/${encodeURIComponent(job.id)}`, { cache: "no-store" });
+    job = await poll.json();
+    if (!poll.ok) throw new Error(job.detail || "The analysis status check failed.");
+  }
+  if (job.status === "failed") throw new Error(job.error || "The analysis request failed.");
+  if (!job.result) throw new Error("The analysis completed without a report.");
+  return job.result;
+}
+
 async function runDemo(remediate = false) {
   if (state.running) return;
   state.running = true;
@@ -199,13 +221,7 @@ async function runDemo(remediate = false) {
   }, 1750) : null;
 
   try {
-    const response = await fetch("/api/demo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ remediate, finding_id: "PF-003" }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.detail || "The analysis request failed.");
+    const payload = await requestDemo(remediate);
     window.clearTimeout(critiqueTimer);
     if (remediationTimer) window.clearTimeout(remediationTimer);
     setPhase("ANALYSE", "complete");

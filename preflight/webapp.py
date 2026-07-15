@@ -6,10 +6,10 @@ import logging
 import os
 from pathlib import Path
 from threading import Lock
-from typing import Callable
+from typing import Callable, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
@@ -43,6 +43,15 @@ class DemoResponse(BaseModel):
     patched_config: str | None = None
 
 
+class DemoJob(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: Literal["analysis", "remediation"]
+    status: Literal["queued", "running", "succeeded", "failed"]
+    result: DemoResponse | None = None
+    error: str | None = None
+
+
 ReviewerFactory = Callable[[], Reviewer]
 
 
@@ -71,6 +80,8 @@ def _sample_inputs() -> AnalysisInputs:
 def create_app(reviewer_factory: ReviewerFactory | None = None) -> FastAPI:
     factory = reviewer_factory or _default_reviewer
     run_lock = Lock()
+    jobs_lock = Lock()
+    jobs: dict[str, DemoJob] = {}
     application = FastAPI(
         title="PreFlight",
         description="GPT-5.6 Terraform apply-time safety review",
@@ -98,46 +109,93 @@ def create_app(reviewer_factory: ReviewerFactory | None = None) -> FastAPI:
             "model": os.getenv("PREFLIGHT_MODEL", "gpt-5.6-terra"),
         }
 
-    @application.post("/api/demo", response_model=DemoResponse)
-    def run_demo(payload: DemoRequest) -> DemoResponse:
+    def execute_demo(payload: DemoRequest) -> DemoResponse:
+        inputs = _sample_inputs()
+        reviewer = factory()
+        engine = AnalysisEngine(reviewer)
+        analysis = engine.check(inputs)
+        if not payload.remediate:
+            return DemoResponse(
+                model=getattr(reviewer, "model", "gpt-5.6-terra"),
+                phases=["ANALYSE", "CRITIQUE"],
+                analysis=analysis,
+                original_config=inputs.config["main.tf"],
+            )
+
+        run = engine.remediate(inputs, analysis, payload.finding_id)
+        return DemoResponse(
+            model=getattr(reviewer, "model", "gpt-5.6-terra"),
+            phases=["ANALYSE", "CRITIQUE", "REMEDIATE"],
+            analysis=analysis,
+            reanalysis=run.reanalysis_report,
+            original_config=inputs.config["main.tf"],
+            patched_config=run.patched_config["main.tf"],
+        )
+
+    def execute_job(job_id: str, payload: DemoRequest) -> None:
+        with jobs_lock:
+            jobs[job_id] = DemoJob(id=job_id, status="running")
+
+        # One worker and one lock prevent concurrent cache misses from multiplying cost.
+        with run_lock:
+            try:
+                result = execute_demo(payload)
+            except Exception:
+                LOGGER.exception("PreFlight demo run failed")
+                with jobs_lock:
+                    jobs[job_id] = DemoJob(
+                        id=job_id,
+                        status="failed",
+                        error="PreFlight could not complete this run. Please try again.",
+                    )
+                return
+
+        with jobs_lock:
+            jobs[job_id] = DemoJob(id=job_id, status="succeeded", result=result)
+
+    @application.post(
+        "/api/demo",
+        response_model=DemoJob,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def start_demo(
+        payload: DemoRequest,
+        background_tasks: BackgroundTasks,
+        response: Response,
+    ) -> DemoJob:
         if payload.finding_id != "PF-003":
             raise HTTPException(
                 status_code=400,
                 detail="The public demo only permits remediation of PF-003.",
             )
 
-        # One worker and one lock prevent concurrent cache misses from multiplying cost.
-        with run_lock:
-            try:
-                inputs = _sample_inputs()
-                reviewer = factory()
-                engine = AnalysisEngine(reviewer)
-                analysis = engine.check(inputs)
-                if not payload.remediate:
-                    return DemoResponse(
-                        model=getattr(reviewer, "model", "gpt-5.6-terra"),
-                        phases=["ANALYSE", "CRITIQUE"],
-                        analysis=analysis,
-                        original_config=inputs.config["main.tf"],
-                    )
+        job_id = "remediation" if payload.remediate else "analysis"
+        with jobs_lock:
+            existing = jobs.get(job_id)
+            if existing and existing.status in {"queued", "running"}:
+                return existing
+            if existing and existing.status == "succeeded":
+                response.status_code = status.HTTP_200_OK
+                return existing
+            job = DemoJob(id=job_id, status="queued")
+            jobs[job_id] = job
 
-                run = engine.remediate(inputs, analysis, payload.finding_id)
-                return DemoResponse(
-                    model=getattr(reviewer, "model", "gpt-5.6-terra"),
-                    phases=["ANALYSE", "CRITIQUE", "REMEDIATE"],
-                    analysis=analysis,
-                    reanalysis=run.reanalysis_report,
-                    original_config=inputs.config["main.tf"],
-                    patched_config=run.patched_config["main.tf"],
-                )
-            except HTTPException:
-                raise
-            except Exception as exc:
-                LOGGER.exception("PreFlight demo run failed")
-                raise HTTPException(
-                    status_code=503,
-                    detail="PreFlight could not complete this run. Check server logs.",
-                ) from exc
+        background_tasks.add_task(execute_job, job_id, payload)
+        return job
+
+    @application.get("/api/demo/jobs/{job_id}", response_model=DemoJob)
+    def get_demo_job(job_id: str, response: Response) -> DemoJob:
+        with jobs_lock:
+            job = jobs.get(job_id)
+            if job is None:
+                raise HTTPException(status_code=404, detail="Demo job not found.")
+            snapshot = job.model_copy(deep=True)
+        response.status_code = (
+            status.HTTP_200_OK
+            if snapshot.status in {"succeeded", "failed"}
+            else status.HTTP_202_ACCEPTED
+        )
+        return snapshot
 
     @application.get("/", include_in_schema=False)
     def index() -> FileResponse:
