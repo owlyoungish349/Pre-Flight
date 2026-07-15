@@ -2,7 +2,7 @@
 # Deployed by service account: terraform-deployer@lz-prod-01.iam.gserviceaccount.com
 #
 # This config produces a fully GREEN `terraform plan`. PreFlight should nonetheless
-# surface three problems that plan cannot see (see sample/EXPECTED.md).
+# surface three problems that plan cannot see (see docs/EXPECTED.md).
 
 terraform {
   required_providers {

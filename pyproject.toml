@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "preflight-gcp"
+version = "0.1.0"
+description = "GPT-powered apply-time safety checks for Terraform on GCP"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "PreFlight contributors" }]
+dependencies = [
+  "openai>=2.45.0,<3",
+  "pydantic>=2.11,<3",
+  "python-dotenv>=1.1,<2",
+  "typer>=0.16,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<10",
+]
+
+[project.scripts]
+preflight = "preflight.cli:app"
+
+[tool.setuptools.package-data]
+preflight = ["prompts/*.md"]
+
+[tool.setuptools.packages.find]
+include = ["preflight*"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+markers = [
+  "live: makes paid calls to the OpenAI API",
+]

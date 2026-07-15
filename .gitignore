@@ -22,7 +22,9 @@ env/
 .python-version
 
 # --- Caching / tooling ------------------------------------------------------
-.preflight_cache/          # local GPT-5.6 response cache (keep out of git)
+# Legacy and current local GPT response-cache paths.
+.preflight_cache/
+.preflight-cache/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

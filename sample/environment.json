@@ -7,7 +7,11 @@
       "roles/container.admin",
       "roles/storage.admin",
       "roles/iam.serviceAccountUser"
-    ]
+    ],
+    "effective_permissions": [
+      "resourcemanager.projects.setIamPolicy"
+    ],
+    "effective_permissions_note": "Synthetic effective permission supplied by an out-of-band custom deployment role. It permits the planned IAM write but does not grant Compute network creation."
   },
   "org_policies": {
     "disallow_project_level_owner": true,
@@ -34,6 +38,10 @@
     ],
     "roles/iam.serviceAccountUser": [
       "iam.serviceAccounts.actAs"
+    ],
+    "roles/compute.networkAdmin": [
+      "compute.networks.*",
+      "compute.subnetworks.*"
     ],
     "_note": "compute.networks.create and compute.subnetworks.create are NOT covered by any role granted to the deploying service account."
   },

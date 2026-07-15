@@ -37,7 +37,7 @@ preflight check sample/plan.json sample/ sample/environment.json
 ```
 
 The sample plan reads fully green in Terraform. PreFlight returns three findings —
-a permission gap, a quota wall, and a time-bound IAM violation. See `sample/EXPECTED.md`.
+a permission gap, a quota wall, and a time-bound IAM violation. See `docs/EXPECTED.md`.
 
 <!-- TODO: paste example output or screenshot. -->
 
@@ -57,12 +57,22 @@ cp .env.example .env
 preflight check sample/plan.json sample/ sample/environment.json
 ```
 
+PowerShell equivalent for step 2:
+
+```powershell
+Copy-Item .env.example .env
+```
+
 **Requirements:** Python 3.11+, an OpenAI API key with GPT-5.6 access.
 
 ### Testing it yourself (for judges)
 
 - Fastest path: run the command above against the bundled `sample/` scenario — no cloud
   account needed, all inputs are synthetic.
+- Install test extras with `pip install -e '.[dev]'`, then run the deterministic
+  regression suite with `python -m pytest`.
+- Run the paid live Terra regression with
+  `PREFLIGHT_RUN_LIVE_TESTS=1 python -m pytest -m live` after configuring the API key.
 - Live demo: <!-- TODO: URL --> · Video: <!-- TODO: YouTube link -->
 - <!-- If private repo: note that testing@devpost.com and build-week-event@openai.com have access. -->
 
@@ -82,17 +92,24 @@ GPT-5.6 is the reasoning engine, not a chatbot bolted on:
 - **Remediation loop** — after a fix is applied, the model re-analyses the patched config
   and confirms resolution.
 - **Model tiers:** Terra/Luna during development, Sol (`high`/`max` effort) for final runs.
-  Prompt caching on the static plan/config/context prefix keeps cost low.
+  The current CLI defaults to `gpt-5.6-terra` with medium reasoning. GPT-5.6 explicit
+  prompt-cache breakpoints cover the stable prompt and plan/config/context prefix; a
+  local content-hash response cache makes identical reruns free.
 
-<!-- TODO: name which specific decisions the model makes vs. which are hard-coded. -->
+The model diagnoses and critiques findings. Python handles input parsing, strict schema
+validation, phase invariants, cache/retry mechanics, and report rendering; it does not
+hard-code production findings.
 
 ## How Codex was used
 
 <!-- Judges explicitly reward this. Be concrete — workflow, key decisions, where it accelerated you. -->
 
-- <!-- TODO: e.g. "Scaffolded the CLI and pydantic models from the schema in one pass." -->
-- <!-- TODO: where Codex accelerated the work (frontend, plan-JSON parsing, tests). -->
-- <!-- TODO: key product/engineering/design decisions you made vs. what Codex proposed. -->
+- Scaffolded the CLI, loaders, Pydantic contract, GPT adapter, and two-pass engine from
+  the build brief and JSON Schema.
+- Built the hero-scenario regression and caught the CLI's exact three-argument contract
+  before wiring the paid live test.
+- Verified the model slug, Structured Outputs call shape, and GPT-5.6 cache controls
+  against current OpenAI developer documentation.
 - **`/feedback` Session ID:** <!-- TODO: paste from your main Codex build thread. -->
 
 ---
