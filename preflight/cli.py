@@ -9,9 +9,9 @@ from typing import Annotated
 import typer
 from dotenv import load_dotenv
 
-from preflight.engine import AnalysisEngine
+from preflight.engine import AnalysisEngine, RemediationError
 from preflight.gpt import OpenAIReviewer
-from preflight.loaders import InputError
+from preflight.loaders import InputError, load_inputs
 from preflight.models import AnalysisReport, Finding
 
 app = typer.Typer(
@@ -83,6 +83,23 @@ def render_report(report: AnalysisReport) -> str:
     return "\n".join(lines)
 
 
+def render_remediation(report: AnalysisReport) -> str:
+    remediation = report.remediation
+    if remediation is None:
+        return ""
+    return "\n".join(
+        (
+            "",
+            "Remediation result",
+            f"Applied: {', '.join(remediation.applied_fix_ids)}",
+            f"Resolved: {', '.join(remediation.resolved_finding_ids) or 'none'}",
+            f"Still open: {', '.join(remediation.still_open_finding_ids) or 'none'}",
+            f"Reanalysis verdict: {remediation.reanalysis_verdict.upper()}",
+            "Original Terraform files were not modified.",
+        )
+    )
+
+
 @app.command()
 def check(
     plan: Annotated[Path, typer.Argument(help="Terraform plan JSON")],
@@ -108,22 +125,35 @@ def check(
         bool,
         typer.Option("--fail-on-blocker", help="Exit 1 when the verdict is blocked"),
     ] = False,
+    remediate: Annotated[
+        str | None,
+        typer.Option("--remediate", metavar="FINDING_ID", help="Apply and recheck one fix in memory"),
+    ] = None,
 ) -> None:
-    """Analyse and self-critique one Terraform plan."""
+    """Analyse, self-critique, and optionally remediate one Terraform plan."""
 
     load_dotenv()
     selected_model = model or os.getenv("PREFLIGHT_MODEL", "gpt-5.6-terra")
     selected_effort = effort or os.getenv("PREFLIGHT_REASONING_EFFORT", "medium")
     try:
         reviewer = _build_reviewer(selected_model, selected_effort, not no_cache)
-        report = AnalysisEngine(reviewer).check_paths(plan, config_dir, environment)
-    except (InputError, RuntimeError) as exc:
+        engine = AnalysisEngine(reviewer)
+        inputs = load_inputs(plan, config_dir, environment)
+        report = engine.check(inputs)
+        if remediate:
+            remediation_run = engine.remediate(inputs, report, remediate)
+            report = remediation_run.reanalysis_report
+    except (InputError, RemediationError, RuntimeError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from exc
 
-    typer.echo(
-        report.model_dump_json(indent=2) if json_output else render_report(report)
-    )
+    if json_output:
+        typer.echo(report.model_dump_json(indent=2))
+    elif remediate:
+        typer.echo(render_report(remediation_run.initial_report))
+        typer.echo(render_remediation(report))
+    else:
+        typer.echo(render_report(report))
     if fail_on_blocker and report.verdict == "blocked":
         raise typer.Exit(1)
 

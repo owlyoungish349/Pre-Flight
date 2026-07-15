@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 
 from preflight.engine import AnalysisEngine
 from preflight.gpt import OpenAIReviewer
+from preflight.loaders import load_inputs
 
 ROOT = Path(__file__).parents[1]
 SAMPLE = ROOT / "sample"
@@ -22,9 +23,9 @@ load_dotenv(ROOT / ".env")
     reason="set PREFLIGHT_RUN_LIVE_TESTS=1 and OPENAI_API_KEY to run paid live tests",
 )
 def test_live_terra_finds_the_hero_scenario() -> None:
-    report = AnalysisEngine(OpenAIReviewer(cache_dir=None)).check_paths(
-        SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json"
-    )
+    engine = AnalysisEngine(OpenAIReviewer(cache_dir=None))
+    inputs = load_inputs(SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json")
+    report = engine.check(inputs)
 
     assert report.verdict == "blocked"
     assert len(report.findings) == 3
@@ -34,3 +35,12 @@ def test_live_terra_finds_the_hero_scenario() -> None:
         ("high", "iam_policy"),
     }
     assert not any("domain" in finding.title.lower() for finding in report.findings)
+
+    original_file = (SAMPLE / "main.tf").read_text(encoding="utf-8")
+    run = engine.remediate(inputs, report, "PF-003")
+    remediation = run.reanalysis_report.remediation
+    assert remediation is not None
+    assert remediation.applied_fix_ids == ["PF-003"]
+    assert remediation.resolved_finding_ids == ["PF-003"]
+    assert set(remediation.still_open_finding_ids) == {"PF-001", "PF-002"}
+    assert (SAMPLE / "main.tf").read_text(encoding="utf-8") == original_file

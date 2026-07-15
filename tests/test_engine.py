@@ -12,6 +12,7 @@ from preflight.engine import AnalysisEngine
 from preflight.gpt import OpenAIReviewer
 from preflight.loaders import AnalysisInputs, load_inputs
 from preflight.models import AnalysisReport
+from preflight.remediation import PatchError, apply_unified_diff
 
 ROOT = Path(__file__).parents[1]
 SAMPLE = ROOT / "sample"
@@ -111,13 +112,42 @@ def report_data(*, verified: bool) -> dict:
     }
 
 
+def remediation_report_data() -> dict:
+    data = report_data(verified=True)
+    data["summary"] = {
+        "headline": "The Owner grant is resolved; two apply blockers remain.",
+        "counts": {"blocker": 2, "high": 0, "medium": 0, "low": 0, "info": 0},
+    }
+    data["findings"] = data["findings"][:2]
+    data["remediation"] = {
+        "applied_fix_ids": ["PF-003"],
+        "reanalysis_verdict": "blocked",
+        "resolved_finding_ids": ["PF-003"],
+        "still_open_finding_ids": ["PF-001", "PF-002"],
+    }
+    return data
+
+
 class FakeReviewer:
     def __init__(self) -> None:
-        self.calls: list[tuple[str, AnalysisReport | None]] = []
+        self.calls = []
 
-    def review(self, mode, inputs, prior_report=None):
+    def review(
+        self,
+        mode,
+        inputs,
+        prior_report=None,
+        *,
+        patched_config=None,
+        applied_fix_ids=(),
+    ):
         assert isinstance(inputs, AnalysisInputs)
-        self.calls.append((mode, prior_report))
+        self.calls.append((mode, prior_report, patched_config, applied_fix_ids))
+        if mode == "REMEDIATE":
+            assert patched_config is not None
+            assert 'role    = "roles/viewer"' in patched_config["main.tf"]
+            assert applied_fix_ids == ("PF-003",)
+            return AnalysisReport.model_validate(remediation_report_data())
         return AnalysisReport.model_validate(report_data(verified=mode == "CRITIQUE"))
 
 
@@ -134,7 +164,7 @@ def test_hero_scenario_yields_the_three_expected_findings() -> None:
         SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json"
     )
 
-    assert [mode for mode, _ in reviewer.calls] == ["ANALYSE", "CRITIQUE"]
+    assert [call[0] for call in reviewer.calls] == ["ANALYSE", "CRITIQUE"]
     assert reviewer.calls[0][1] is None
     assert reviewer.calls[1][1] is not None
     assert report.verdict == "blocked"
@@ -164,6 +194,65 @@ def test_models_reject_ungrounded_or_inconsistent_reports() -> None:
     bad_counts["summary"]["counts"]["blocker"] = 3
     with pytest.raises(ValidationError, match="summary counts"):
         AnalysisReport.model_validate(bad_counts)
+
+    overlapping = remediation_report_data()
+    overlapping["remediation"]["resolved_finding_ids"] = ["PF-002", "PF-003"]
+    with pytest.raises(ValidationError, match="must not overlap"):
+        AnalysisReport.model_validate(overlapping)
+
+
+def test_pf003_remediation_is_in_memory_and_leaves_two_findings_open() -> None:
+    reviewer = FakeReviewer()
+    inputs = load_inputs(SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json")
+    original_file = (SAMPLE / "main.tf").read_text(encoding="utf-8")
+    verified = AnalysisEngine(reviewer).check(inputs)
+
+    run = AnalysisEngine(reviewer).remediate(inputs, verified, "PF-003")
+
+    assert (SAMPLE / "main.tf").read_text(encoding="utf-8") == original_file
+    assert run.initial_report is verified
+    assert 'role    = "roles/viewer"' in run.patched_config["main.tf"]
+    assert 'role    = "roles/owner"' not in run.patched_config["main.tf"]
+    remediation = run.reanalysis_report.remediation
+    assert remediation is not None
+    assert remediation.resolved_finding_ids == ["PF-003"]
+    assert remediation.still_open_finding_ids == ["PF-001", "PF-002"]
+    assert [finding.id for finding in run.reanalysis_report.findings] == [
+        "PF-001",
+        "PF-002",
+    ]
+    assert [call[0] for call in reviewer.calls] == [
+        "ANALYSE",
+        "CRITIQUE",
+        "REMEDIATE",
+    ]
+
+
+def test_patch_application_rejects_unknown_files() -> None:
+    with pytest.raises(PatchError, match="unknown config file"):
+        apply_unified_diff(
+            {"main.tf": "resource {}\n"},
+            "--- a/other.tf\n+++ b/other.tf\n@@\n-resource {}\n+resource { ok = true }",
+        )
+
+
+def test_patch_application_accepts_terra_deletion_diff() -> None:
+    inputs = load_inputs(SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json")
+    diff = """--- a/main.tf
++++ b/main.tf
+@@ -53,8 +53,3 @@
+-# Grants the platform engineering group broad project access.
+-resource "google_project_iam_member" "platform_admins" {
+-  project = "lz-prod-01"
+-  role    = "roles/owner"
+-  member  = "group:platform-eng@lloyds.example"
+-}
+"""
+
+    patched = apply_unified_diff(inputs.config, diff)
+
+    assert "google_project_iam_member\" \"platform_admins" not in patched["main.tf"]
+    assert "google_compute_network\" \"core" in patched["main.tf"]
 
 
 def test_openai_reviewer_uses_terra_structured_outputs_and_cache_breakpoints() -> None:
@@ -200,6 +289,40 @@ def test_openai_reviewer_uses_terra_structured_outputs_and_cache_breakpoints() -
     }
 
 
+def test_openai_reviewer_sends_patched_config_only_in_remediate_request() -> None:
+    parsed = AnalysisReport.model_validate(remediation_report_data())
+
+    class Responses:
+        def __init__(self) -> None:
+            self.request = None
+
+        def parse(self, **kwargs):
+            self.request = kwargs
+            return SimpleNamespace(output_parsed=parsed)
+
+    inputs = load_inputs(SAMPLE / "plan.json", SAMPLE, SAMPLE / "environment.json")
+    patched_config = dict(inputs.config)
+    patched_config["main.tf"] = patched_config["main.tf"].replace(
+        'role    = "roles/owner"', 'role    = "roles/viewer"'
+    )
+    responses = Responses()
+    reviewer = OpenAIReviewer(
+        client=SimpleNamespace(responses=responses), cache_dir=None, max_attempts=1
+    )
+    reviewer.review(
+        "REMEDIATE",
+        inputs,
+        AnalysisReport.model_validate(report_data(verified=True)),
+        patched_config=patched_config,
+        applied_fix_ids=("PF-003",),
+    )
+
+    dynamic_request = responses.request["input"][1]["content"][1]["text"]
+    assert "MODE: REMEDIATE" in dynamic_request
+    assert 'roles/viewer' in dynamic_request
+    assert 'APPLIED FIX IDS:\n["PF-003"]' in dynamic_request
+
+
 def test_cli_prints_the_verified_report(monkeypatch) -> None:
     arguments = []
 
@@ -224,3 +347,25 @@ def test_cli_prints_the_verified_report(monkeypatch) -> None:
     assert "PF-001 | BLOCKER | apply_failure" in result.output
     assert "PF-002 | BLOCKER | quota" in result.output
     assert "PF-003 | HIGH | iam_policy" in result.output
+
+
+def test_cli_remediates_pf003_and_prints_resolution(monkeypatch) -> None:
+    monkeypatch.setattr(cli, "_build_reviewer", lambda *_args: FakeReviewer())
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "check",
+            str(SAMPLE / "plan.json"),
+            str(SAMPLE),
+            str(SAMPLE / "environment.json"),
+            "--remediate",
+            "PF-003",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Remediation result" in result.output
+    assert "Applied: PF-003" in result.output
+    assert "Resolved: PF-003" in result.output
+    assert "Still open: PF-001, PF-002" in result.output
+    assert "Original Terraform files were not modified." in result.output

@@ -1,16 +1,29 @@
-"""Orchestrate input loading and the ANALYSE -> CRITIQUE pipeline."""
+"""Orchestrate the ANALYSE -> CRITIQUE -> optional REMEDIATE pipeline."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from preflight.gpt import Reviewer
 from preflight.loaders import AnalysisInputs, load_inputs
 from preflight.models import AnalysisReport
+from preflight.remediation import PatchError, apply_unified_diff
 
 
 class ReviewPhaseError(RuntimeError):
     """Raised when a model report violates the selected phase contract."""
+
+
+class RemediationError(RuntimeError):
+    """Raised when a requested fix cannot be applied or verified safely."""
+
+
+@dataclass(frozen=True)
+class RemediationRun:
+    initial_report: AnalysisReport
+    reanalysis_report: AnalysisReport
+    patched_config: dict[str, str]
 
 
 class AnalysisEngine:
@@ -35,3 +48,52 @@ class AnalysisEngine:
     ) -> AnalysisReport:
         return self.check(load_inputs(plan_path, config_dir, environment_path))
 
+    def remediate(
+        self,
+        inputs: AnalysisInputs,
+        verified_report: AnalysisReport,
+        finding_id: str,
+    ) -> RemediationRun:
+        finding = next(
+            (candidate for candidate in verified_report.findings if candidate.id == finding_id),
+            None,
+        )
+        if finding is None:
+            raise RemediationError(f"unknown finding id: {finding_id}")
+        if not finding.verified:
+            raise RemediationError(f"finding {finding_id} has not passed CRITIQUE")
+        if finding.suggested_fix is None or not finding.suggested_fix.diff:
+            raise RemediationError(f"finding {finding_id} has no applicable config diff")
+
+        try:
+            patched_config = apply_unified_diff(
+                inputs.config, finding.suggested_fix.diff
+            )
+        except PatchError as exc:
+            raise RemediationError(f"could not apply {finding_id}: {exc}") from exc
+
+        reanalysis = self.reviewer.review(
+            "REMEDIATE",
+            inputs,
+            verified_report,
+            patched_config=patched_config,
+            applied_fix_ids=(finding_id,),
+        )
+        remediation = reanalysis.remediation
+        if remediation is None:
+            raise ReviewPhaseError("REMEDIATE returned no remediation result")
+
+        prior_ids = {candidate.id for candidate in verified_report.findings}
+        partition = set(remediation.resolved_finding_ids) | set(
+            remediation.still_open_finding_ids
+        )
+        if partition != prior_ids:
+            raise ReviewPhaseError(
+                "REMEDIATE did not partition every prior finding exactly once"
+            )
+        if remediation.applied_fix_ids != [finding_id]:
+            raise ReviewPhaseError("REMEDIATE returned incorrect applied fix ids")
+        if any(not candidate.verified for candidate in reanalysis.findings):
+            raise ReviewPhaseError("REMEDIATE returned an unverified open finding")
+
+        return RemediationRun(verified_report, reanalysis, patched_config)

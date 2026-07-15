@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import time
 from importlib.resources import files
@@ -23,6 +24,9 @@ class Reviewer(Protocol):
         mode: ReviewMode,
         inputs: AnalysisInputs,
         prior_report: AnalysisReport | None = None,
+        *,
+        patched_config: dict[str, str] | None = None,
+        applied_fix_ids: tuple[str, ...] = (),
     ) -> AnalysisReport: ...
 
 
@@ -90,14 +94,26 @@ class OpenAIReviewer:
         mode: ReviewMode,
         inputs: AnalysisInputs,
         prior_report: AnalysisReport | None = None,
+        *,
+        patched_config: dict[str, str] | None = None,
+        applied_fix_ids: tuple[str, ...] = (),
     ) -> AnalysisReport:
         if mode == "ANALYSE" and prior_report is not None:
             raise ValueError("ANALYSE does not accept a prior report")
         if mode in ("CRITIQUE", "REMEDIATE") and prior_report is None:
             raise ValueError(f"{mode} requires a prior report")
+        if mode == "REMEDIATE" and (patched_config is None or not applied_fix_ids):
+            raise ValueError("REMEDIATE requires patched config and applied fix ids")
+        if mode != "REMEDIATE" and (patched_config is not None or applied_fix_ids):
+            raise ValueError(f"{mode} does not accept remediation inputs")
 
         static_prefix = inputs.prompt_prefix()
-        dynamic_request = self._mode_request(mode, prior_report)
+        dynamic_request = self._mode_request(
+            mode,
+            prior_report,
+            patched_config=patched_config,
+            applied_fix_ids=applied_fix_ids,
+        )
         local_key = self._hash(
             self.model,
             self.reasoning_effort,
@@ -169,7 +185,11 @@ class OpenAIReviewer:
 
     @staticmethod
     def _mode_request(
-        mode: ReviewMode, prior_report: AnalysisReport | None
+        mode: ReviewMode,
+        prior_report: AnalysisReport | None,
+        *,
+        patched_config: dict[str, str] | None = None,
+        applied_fix_ids: tuple[str, ...] = (),
     ) -> str:
         if mode == "ANALYSE":
             return (
@@ -180,15 +200,26 @@ class OpenAIReviewer:
             )
 
         assert prior_report is not None
-        return (
-            f"MODE: {mode}\n"
-            "PRIOR REPORT:\n"
-            + prior_report.model_dump_json(indent=2)
-            + (
-                "\nSkeptically re-check every finding against the original inputs, "
+        if mode == "CRITIQUE":
+            return (
+                "MODE: CRITIQUE\nPRIOR REPORT:\n"
+                + prior_report.model_dump_json(indent=2)
+                + "\nSkeptically re-check every finding against the original inputs, "
                 "remove unsupported findings, and set verified=true only on survivors."
-                if mode == "CRITIQUE"
-                else "\nRe-analyse the supplied patched configuration and populate remediation."
+            )
+
+        assert patched_config is not None
+        return "\n".join(
+            (
+                "MODE: REMEDIATE",
+                "APPLIED FIX IDS:\n" + json.dumps(applied_fix_ids),
+                "VERIFIED PRIOR REPORT:\n" + prior_report.model_dump_json(indent=2),
+                "PATCHED TERRAFORM CONFIG (authoritative for reanalysis):\n"
+                + json.dumps(patched_config, indent=2, sort_keys=True),
+                "Re-analyse the patched config. The original plan is stale for resources "
+                "changed or removed by the patch. Return only still-open findings, keep "
+                "them verified, and populate remediation with an exact partition of all "
+                "prior finding IDs into resolved_finding_ids and still_open_finding_ids.",
             )
         )
 

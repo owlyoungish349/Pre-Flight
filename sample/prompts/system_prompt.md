@@ -82,11 +82,14 @@ be willing to delete your own findings.
 ## Mode: REMEDIATE
 
 You are given the original inputs, the verified findings, and a **patched** version of
-the config where one or more `suggested_fix` diffs have been applied. Re-run the analysis
-against the patched config and populate the `remediation` object: which fix ids were
-applied, which findings are now `resolved`, which remain `still_open`, and the
-`reanalysis_verdict`. Only mark a finding resolved if the patch genuinely removes the
-root cause per the environment ground truth.
+the config where one or more `suggested_fix` diffs have been applied. Treat the patched
+config as authoritative for resources changed or removed by the patch; the original plan
+is stale for those resources. Re-run the analysis and return only findings that remain
+open, keeping each survivor verified. Populate the `remediation` object with applied fix
+ids, resolved finding ids, still-open ids, and the reanalysis verdict. The resolved and
+still-open lists must partition every id from the verified prior report exactly once.
+Only mark a finding resolved if the patch genuinely removes the root cause per the
+environment ground truth.
 
 ---
 

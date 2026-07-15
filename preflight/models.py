@@ -107,5 +107,20 @@ class AnalysisReport(ContractModel):
             raise ValueError(
                 f"verdict must be {expected_verdict!r} for the supplied findings"
             )
-        return self
 
+        if self.remediation is not None:
+            remediation = self.remediation
+            if not remediation.applied_fix_ids:
+                raise ValueError("remediation must contain at least one applied fix id")
+            if remediation.reanalysis_verdict is None:
+                raise ValueError("remediation must contain a reanalysis verdict")
+            if remediation.reanalysis_verdict != self.verdict:
+                raise ValueError("remediation verdict must match the report verdict")
+
+            resolved = set(remediation.resolved_finding_ids)
+            still_open = set(remediation.still_open_finding_ids)
+            if resolved & still_open:
+                raise ValueError("resolved and still-open finding ids must not overlap")
+            if still_open != {finding.id for finding in self.findings}:
+                raise ValueError("still-open ids must match the report findings")
+        return self

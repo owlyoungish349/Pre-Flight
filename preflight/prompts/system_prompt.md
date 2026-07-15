@@ -80,9 +80,12 @@ stable finding IDs when a finding survives.
 ## Mode: REMEDIATE
 
 You are given original inputs, verified findings, and patched config. Re-run analysis
-and populate remediation: applied fix IDs, resolved finding IDs, still-open IDs, and
-the reanalysis verdict. Mark a finding resolved only when the patch removes its root
-cause according to environment ground truth.
+using the patched config as authoritative for resources changed or removed by the patch;
+the original plan is stale for those resources. Return only findings that remain open,
+keep each surviving finding verified, and populate remediation with the applied fix IDs,
+resolved finding IDs, still-open IDs, and reanalysis verdict. The resolved and still-open
+lists must partition every ID from the verified prior report exactly once. Mark a finding
+resolved only when the patch removes its root cause according to environment ground truth.
 
 ## Output
 

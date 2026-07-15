@@ -34,12 +34,24 @@ can't see, explains it in plain English, proposes a fix, and re-verifies the fix
 
 ```bash
 preflight check sample/plan.json sample/ sample/environment.json
+
+# Apply PF-003 to an in-memory config and ask Terra to re-verify it
+preflight check sample/plan.json sample/ sample/environment.json --remediate PF-003
 ```
 
 The sample plan reads fully green in Terraform. PreFlight returns three findings —
 a permission gap, a quota wall, and a time-bound IAM violation. See `docs/EXPECTED.md`.
+The remediation run resolves PF-003, keeps PF-001/PF-002 open, and leaves `main.tf`
+unchanged:
 
-<!-- TODO: paste example output or screenshot. -->
+```text
+Remediation result
+Applied: PF-003
+Resolved: PF-003
+Still open: PF-001, PF-002
+Reanalysis verdict: BLOCKED
+Original Terraform files were not modified.
+```
 
 ---
 
@@ -90,7 +102,8 @@ GPT-5.6 is the reasoning engine, not a chatbot bolted on:
 - **Self-critique pass** — a second call reviews the model's own findings and drops any
   not grounded in the inputs, cutting false positives.
 - **Remediation loop** — after a fix is applied, the model re-analyses the patched config
-  and confirms resolution.
+  and confirms resolution. Python applies model diffs only to an in-memory config using
+  exact hunk matching; unsafe, ambiguous, or unknown-file patches are rejected.
 - **Model tiers:** Terra/Luna during development, Sol (`high`/`max` effort) for final runs.
   The current CLI defaults to `gpt-5.6-terra` with medium reasoning. GPT-5.6 explicit
   prompt-cache breakpoints cover the stable prompt and plan/config/context prefix; a
@@ -104,7 +117,7 @@ hard-code production findings.
 
 <!-- Judges explicitly reward this. Be concrete — workflow, key decisions, where it accelerated you. -->
 
-- Scaffolded the CLI, loaders, Pydantic contract, GPT adapter, and two-pass engine from
+- Scaffolded the CLI, loaders, Pydantic contract, GPT adapter, and three-pass engine from
   the build brief and JSON Schema.
 - Built the hero-scenario regression and caught the CLI's exact three-argument contract
   before wiring the paid live test.
@@ -131,7 +144,7 @@ See `docs/CODEX_HANDOVER.md` for the full build brief and design rationale.
 schema/     findings JSON schema (model output contract)
 prompts/    GPT-5.6 system prompt (analyse / critique / remediate modes)
 sample/     synthetic hero scenario + EXPECTED.md test oracle
-preflight/  the engine, CLI, and OpenAI client
+preflight/  the engine, CLI, OpenAI client, models, loaders, and safe patcher
 web/        thin demo UI
 docs/       build brief and expected-findings notes
 ```
