@@ -17,7 +17,6 @@ spec:
         branch: main
       source_dir: /
       environment_slug: python
-      build_command: pip install .
       run_command: python -m uvicorn preflight.webapp:app --host 0.0.0.0 --port $PORT --workers 1
       http_port: 8080
       instance_count: 1
