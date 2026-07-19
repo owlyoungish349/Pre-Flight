@@ -3,9 +3,6 @@
 > Catch Terraform problems *before* the PR merges — the apply-time failures and policy
 > violations that `terraform plan` reports as green.
 
-<!-- Optional: add a demo GIF or screenshot here once the web UI exists. -->
-<!-- Optional: add live demo URL + YouTube link once recorded. -->
-
 **Track:** Developer Tools · **Built with:** Codex + GPT-5.6
 
 ---
@@ -19,7 +16,10 @@ failures surface *after* merge, when they're expensive to unwind. PreFlight clos
 gap: it reviews a plan against ground-truth environment context and flags what plan
 can't see, explains it in plain English, proposes a fix, and re-verifies the fix.
 
-<!-- TODO: 2–3 sentences on the real audience (platform/DevOps teams) and why it matters. -->
+PreFlight is aimed at platform and DevOps teams reviewing infrastructure pull requests,
+where a late apply failure can block a release or leave a partially changed environment.
+It moves environment-aware checks into review, while the change is still cheap and safe
+to correct.
 
 ## What it does
 
@@ -30,7 +30,10 @@ can't see, explains it in plain English, proposes a fix, and re-verifies the fix
   org policy (including permanent grants of privileged roles that should be time-bound).
 - **Remediation loop** — proposes a fix, applies it, and re-verifies it resolves the issue.
 
-## Demo (60 seconds)
+## Quick demo
+
+For the full under-three-minute recording script, exact click path, rehearsal checklist,
+and judge Q&A, see [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md).
 
 ```bash
 preflight check sample/plan.json sample/ sample/environment.json
@@ -98,8 +101,8 @@ Copy-Item .env.example .env
   regression suite with `python -m pytest`.
 - Run the paid live Terra regression with
   `PREFLIGHT_RUN_LIVE_TESTS=1 python -m pytest -m live` after configuring the API key.
-- Live demo: https://preflight-demo-2-zl9p9.ondigitalocean.app/ · Video: <!-- TODO: YouTube link -->
-- <!-- If private repo: note that testing@devpost.com and build-week-event@openai.com have access. -->
+- Live demo: https://preflight-demo-2-zl9p9.ondigitalocean.app/
+- Video: recording in progress; see [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md).
 
 ---
 
@@ -130,8 +133,6 @@ remove or disable the app after judging.
 
 ## How GPT-5.6 is used
 
-<!-- Judges look for load-bearing, non-trivial model use. Fill this in specifically. -->
-
 GPT-5.6 is the reasoning engine, not a chatbot bolted on:
 
 - **Structured analysis** against a strict JSON schema (`schema/findings_schema.json`) —
@@ -153,8 +154,6 @@ hard-code production findings.
 
 ## How Codex was used
 
-<!-- Judges explicitly reward this. Be concrete — workflow, key decisions, where it accelerated you. -->
-
 - Scaffolded the CLI, loaders, Pydantic contract, GPT adapter, and three-pass engine from
   the build brief and JSON Schema.
 - Built the hero-scenario regression and caught the CLI's exact three-argument contract
@@ -174,7 +173,9 @@ env context┘                                                        │
                                    CLI ◄──────────┴──────────► web UI (demo)
 ```
 
-See `docs/CODEX_HANDOVER.md` for the full build brief and design rationale.
+See `docs/CODEX_HANDOVER.md` for the original build brief and
+[`docs/PROJECT_HANDOVER.md`](docs/PROJECT_HANDOVER.md) for the implemented architecture,
+deployment runbook, incident history, and current operational status.
 
 ## Project layout
 
@@ -190,10 +191,11 @@ docs/       build brief and expected-findings notes
 
 ## Roadmap
 
-<!-- The platform vision goes HERE (not in the build). Gives judges the ambition story. -->
-
-- <!-- TODO: GitHub Action / PR-comment bot -->
-- <!-- TODO: more resource types, multi-cloud, audit-log export -->
+- Add a GitHub Action that posts the verified report as a required pull-request check.
+- Populate environment context from read-only GCP IAM, quota, and org-policy APIs.
+- Add authentication, rate limiting, durable jobs, and audit-log export for team use.
+- Expand Terraform resource coverage, then carry the same evidence contract to other
+  cloud providers.
 
 ## License
 
