@@ -164,8 +164,7 @@ hard-code production findings.
   before wiring the paid live test.
 - Verified the model slug, Structured Outputs call shape, and GPT-5.6 cache controls
   against current OpenAI developer documentation.
-- **`/feedback` Session ID:** ⚠️ **TODO — run `/feedback` in the main Codex build
-  thread and paste the ID here before submitting.** (Required by the submission form.)
+- **`/feedback` Session ID:** `019f6612-a093-7111-a737-4600f4b00674`
 
 ---
 
