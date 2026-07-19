@@ -143,10 +143,14 @@ GPT-5.6 is the reasoning engine, not a chatbot bolted on:
 - **Remediation loop** — after a fix is applied, the model re-analyses the patched config
   and confirms resolution. Python applies model diffs only to an in-memory config using
   exact hunk matching; unsafe, ambiguous, or unknown-file patches are rejected.
-- **Model tiers:** Terra/Luna during development, Sol (`high`/`max` effort) for final runs.
-  The current CLI defaults to `gpt-5.6-terra` with medium reasoning. GPT-5.6 explicit
-  prompt-cache breakpoints cover the stable prompt and plan/config/context prefix; a
-  local content-hash response cache makes identical reruns free.
+- **Model tiers:** the CLI, tests, and public demo all run **`gpt-5.6-terra`** at
+  `medium` reasoning effort — Terra proved sufficient for the full analyse → critique →
+  remediate pipeline at roughly half Sol's cost, which is itself part of the design.
+  The tier and effort are configurable via `PREFLIGHT_MODEL` and
+  `PREFLIGHT_REASONING_EFFORT`, so the same engine can run on Sol (`high`/`max`) for
+  maximum-depth review. GPT-5.6 explicit prompt-cache breakpoints cover the stable
+  prompt and plan/config/context prefix; a local content-hash response cache makes
+  identical reruns free.
 
 The model diagnoses and critiques findings. Python handles input parsing, strict schema
 validation, phase invariants, cache/retry mechanics, and report rendering; it does not
@@ -160,7 +164,8 @@ hard-code production findings.
   before wiring the paid live test.
 - Verified the model slug, Structured Outputs call shape, and GPT-5.6 cache controls
   against current OpenAI developer documentation.
-- **`/feedback` Session ID:** <!-- TODO: paste from your main Codex build thread. -->
+- **`/feedback` Session ID:** ⚠️ **TODO — run `/feedback` in the main Codex build
+  thread and paste the ID here before submitting.** (Required by the submission form.)
 
 ---
 

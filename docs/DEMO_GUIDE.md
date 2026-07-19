@@ -89,6 +89,12 @@ video. Use `PF-001` to prove depth and `PF-003` to demonstrate the remediation l
 If the request takes a few seconds, pause and let the phase cards animate. Do not fill
 the time with implementation trivia.
 
+If the report instead appears near-instantly (warm cache), add this one transparent
+sentence so it does not read as mocked:
+
+> This run is served from a cached, verified live analysis — a cold run takes about
+> thirty seconds while Terra reasons through both passes.
+
 ### 1:02-1:42 — The three findings
 
 **Show:** The report banner, then expand `PF-001`.
@@ -203,7 +209,9 @@ Terraform resource types, audit output, authentication, and multi-tenant persist
 ## Failure recovery during recording
 
 - **The report appears instantly:** This is expected because the verified job is cached.
-  Continue the narration normally.
+  Continue the narration normally, and include the one-sentence cache-transparency line
+  from the "Reasoning pipeline" section so a skeptical judge does not read the speed as
+  a mocked result.
 - **The app takes 20-40 seconds:** Keep the phase rail on screen and use the time to
   explain ANALYSE versus CRITIQUE. Cut dead time in editing.
 - **A request fails:** Stop the take. Confirm `/health`, inspect DigitalOcean runtime
@@ -222,8 +230,9 @@ Terraform resource types, audit output, authentication, and multi-tenant persist
 - [ ] Voiceover explains the load-bearing GPT-5.6 pipeline.
 - [ ] No API key, cloud secret, private tab, or personal notification is visible.
 - [ ] Public URL works in a private browser window.
-- [ ] YouTube visibility is **Unlisted**, not Private.
+- [ ] YouTube visibility is **Public**. The Official Rules require the video to be
+      "uploaded to and made publicly visible on YouTube" — Unlisted or Private does
+      not satisfy this and risks disqualification.
 - [ ] YouTube link replaces the placeholder in `README.md`.
 - [ ] Public demo and video links are added to the submission form.
 - [ ] The required Codex `/feedback` session ID is added to the README/submission.
-
